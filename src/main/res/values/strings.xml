@@ -164,6 +164,7 @@
 
         <!-- ★ 每槽运营商选择 + 锁定段（老豆 2026-11-22） -->
         <string name="slot_carrier_hint">运营商锁定（WiFi / 卡1 / 卡2）：选定后无视自动检测，用专属段池穷举优选</string>
+        <string name="slot_region_hint">入口地域（WiFi / 卡1 / 卡2）：手动选定后只从该区域落地 IP 优选，覆盖运营商自动判断</string>
         <string name="slot_carrier_reset">恢复出厂（清除锁定与自攒段）</string>
         <string-array name="slot_carrier_entries">
                 <item>自动识别</item>
@@ -171,7 +172,16 @@
                 <item>移动</item>
                 <item>其他</item>
         </string-array>
-        <string name="toast_slot_reset">已恢复出厂：三个卡槽的运营商锁定与自攒段已清除</string>
+        <string-array name="slot_region_entries">
+                <item>自动（按运营商）</item>
+                <item>日本入口</item>
+                <item>香港入口</item>
+                <item>新加坡入口</item>
+                <item>美西入口</item>
+                <item>韩国入口</item>
+                <item>中国台湾入口</item>
+        </string-array>
+        <string name="toast_slot_reset">已恢复出厂：三个卡槽的运营商锁定、入口地域与自攒段已清除</string>
         <string name="slot_label_wifi">WiFi　　</string>
         <string name="slot_label_sim1">卡槽1　</string>
         <string name="slot_label_sim2">卡槽2　</string>
@@ -202,7 +212,7 @@
         <string name="nav_config">节点</string>
         <string name="nav_optimize">优选</string>
         <string name="nav_settings">设置</string>
-        <string name="dash_version">v2.10.25</string>
+        <string name="dash_version">v2.10.26</string>
         <string name="dash_latency">延迟</string>
         <string name="dash_nodes">节点数</string>
         <string name="dash_upload">本次上传</string>

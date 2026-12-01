@@ -285,6 +285,29 @@ public class CfIpPool {
         return false;
     }
 
+    /**
+     * ★ 每槽最终生效的目标区域集合（老豆 2026-12-01 手动地域定式）。
+     * 手动地域非 auto → 只收该区域（单元素集合）；
+     * auto → 沿用原来的日/港/新三地（默认行为逐字节不变）。
+     * 返回 null 表示"用默认 TARGET_AREAS"，让老调用点零改动。
+     */
+    static java.util.Set<String> targetAreasForSlot(Context ctx, Preferences prefs, String slot) {
+        String region = CarrierDetect.effectiveRegion(prefs, slot);
+        if (!CarrierDetect.hasManualRegion(region)) return null;
+        java.util.Set<String> set = new java.util.HashSet<String>();
+        String name = CarrierDetect.regionName(region);
+        if (!TextUtils.isEmpty(name)) set.add(name);
+        Log.i(TAG, "手动地域入口：" + slot + " → " + name + "（覆盖运营商自动推断）");
+        return set.isEmpty() ? null : set;
+    }
+
+    /** 目标集合判定：手动集合非空则只认它，否则走原三地规则 */
+    private static boolean inTargets(String area, java.util.Set<String> manual) {
+        if (area == null) return false;
+        if (manual != null && !manual.isEmpty()) return manual.contains(area);
+        return isTargetArea(area);
+    }
+
     public static String slotDisplayName(String slot) {
         if (SLOT_WIFI.equals(slot)) return "WiFi";
         if (SLOT_SIM2.equals(slot)) return "卡槽2";
@@ -379,10 +402,19 @@ public class CfIpPool {
                     List<String> oldPool = parseCsv(prefs.getCfPool(slot));
                     Log.i(TAG, "开始更新 " + slotName + " IP 池（旧池 " + oldPool.size() + " 个）");
 
+                    // ★ 手动地域入口（老豆 2026-12-01）：算出该槽最终目标区域。
+                    //   非 auto 时覆盖运营商推断；auto 时返回 null = 沿用原三地规则。
+                    final java.util.Set<String> manualAreas = targetAreasForSlot(appCtx, prefs, slot);
+                    final String manualRegionCode = CarrierDetect.effectiveRegion(prefs, slot);
+                    final boolean manualRegion = CarrierDetect.hasManualRegion(manualRegionCode);
+
                     /* ★★ 锁定段快速路径（老豆 2026-11-22 定式）：
                        该槽手动选了电信/移动 → 无视落地检测，直接在锁定段内枚举全部 IP 纯测速，
-                       15~30 秒出结果。探不够则自然落到下面的常规流程降级（区域兜底广撒）。 */
-                    if (LockedCidrPool.shouldLock(prefs, slot)) {
+                       15~30 秒出结果。探不够则自然落到下面的常规流程降级（区域兜底广撒）。
+                       ★ 2026-12-01：若手动指定了地域（如美西/韩国），跳过锁定段路径——
+                         锁定段是运营商维度的段集，和不看落地的地域筛选语义冲突，
+                         此时走下面的"按 colo 归类"流程才符合用户意图。 */
+                    if (LockedCidrPool.shouldLock(prefs, slot) && !manualRegion) {
                         String carrier = prefs.getSlotCarrier(slot);
                         List<String> lockCidrs = LockedCidrPool.effectiveCidrs(prefs, slot, carrier);
                         Log.i(TAG, "锁定段优选：slot=" + slot + " 运营商=" + carrier + " 段数=" + lockCidrs.size());
@@ -426,7 +458,7 @@ public class CfIpPool {
                     // 3. 区域归类：只留三地，第一轮每个 /24 只取 1 个（保证前缀多样性）
                     List<IpLatency> regional = new ArrayList<>();
                     if (!alive.isEmpty()) {
-                        regional = classifyByColo(alive, false, POOL_CAPACITY, callback);
+                        regional = classifyByColo(alive, false, POOL_CAPACITY, callback, manualAreas);
                     }
                     if (regional.isEmpty() && !alive.isEmpty()) {
                         Log.w(TAG, "落地归类无结果，回退按延迟排序的原始候选");
@@ -435,7 +467,7 @@ public class CfIpPool {
 
                     // 4. 深挖补足：三地扫不满 200 时，从最快的几个 /24 段再抽 IP 实测补齐
                     if (!regional.isEmpty() && regional.size() < POOL_CAPACITY) {
-                        regional = fillUpByCidr(regional, bindNet, callback);
+                        regional = fillUpByCidr(regional, bindNet, callback, manualAreas);
                     }
 
                     // 4.5 ★ 区域兜底广撒（老豆 2026-11-22 定式）：仍不满 200 时，
@@ -443,7 +475,8 @@ public class CfIpPool {
                     //     不够再从 CF 段广撒，落地目标区域就收（质量差也收），凑满 200。
                     //     避免"线路被误判 → 只选出一两个 IP → 上网很差"。
                     if (regional.size() < POOL_CAPACITY) {
-                        regional = floorUpByRegion(appCtx, regional, alive, bindNet, slot, callback);
+                        regional = floorUpByRegion(appCtx, regional, alive, bindNet, slot, callback,
+                                manualRegionCode, manualAreas);
                     }
 
                     if (regional.isEmpty()) {
@@ -552,7 +585,8 @@ public class CfIpPool {
      * 注意不是盲抽 —— 每个都实测落地 POP，同段的 IP 也可能落到别的区域。
      */
     private static List<IpLatency> fillUpByCidr(List<IpLatency> pool, Network bindNet,
-                                               final PoolCallback callback) {
+                                               final PoolCallback callback,
+                                               final java.util.Set<String> manual) {
         long t0 = System.currentTimeMillis();
         List<String> cidrs = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
@@ -585,7 +619,7 @@ public class CfIpPool {
         if (probed.isEmpty()) return pool;
 
         // 归类（允许同段多个，否则补不进来）
-        List<IpLatency> extra = classifyByColo(probed, true, POOL_CAPACITY, callback);
+        List<IpLatency> extra = classifyByColo(probed, true, POOL_CAPACITY, callback, manual);
         if (extra.isEmpty()) {
             Log.w(TAG, "深挖补足：没有新的合格 IP");
             return pool;
@@ -624,15 +658,24 @@ public class CfIpPool {
     private static List<IpLatency> floorUpByRegion(Context ctx, List<IpLatency> pool,
                                                    List<IpLatency> alive,
                                                    Network bindNet, String slot,
-                                                   final PoolCallback callback) {
+                                                   final PoolCallback callback,
+                                                   String regionCode,
+                                                   java.util.Set<String> manualAreas) {
         final long t0 = System.currentTimeMillis();
         final int need = POOL_CAPACITY - pool.size();
         if (need <= 0) return pool;
 
-        // 目标 POP 集合（按运营商）
+        // 目标 POP 集合：手动地域优先（按地域 POP 白名单），否则沿用运营商推断。
         String carrier = CarrierDetect.detect(ctx, slot);
-        final java.util.Set<String> target = floorPopsFor(carrier);
-        Log.i(TAG, "区域兜底：运营商=" + carrier + " 目标POP=" + target + " 缺口=" + need);
+        final java.util.Set<String> target;
+        if (CarrierDetect.hasManualRegion(regionCode)) {
+            target = CarrierDetect.regionPops(regionCode);
+            Log.i(TAG, "区域兜底：手动地域=" + regionCode + " 目标POP=" + target + " 缺口=" + need);
+        } else {
+            target = floorPopsFor(carrier);
+            Log.i(TAG, "区域兜底：运营商=" + carrier + " 目标POP=" + target + " 缺口=" + need);
+        }
+        if (target.isEmpty()) return pool;
 
         // 已在池里的 IP（去重）
         final java.util.Set<String> inPool = new java.util.HashSet<String>();
@@ -925,6 +968,13 @@ public class CfIpPool {
      */
     static List<IpLatency> classifyByColo(List<IpLatency> alive, final boolean multiPerCidr,
                                           final int limit, final PoolCallback callback) {
+        return classifyByColo(alive, multiPerCidr, limit, callback, null);
+    }
+
+    /** 带手动地域目标集合的归类：manual 非空时只收该区域，其余逻辑完全一致 */
+    static List<IpLatency> classifyByColo(List<IpLatency> alive, final boolean multiPerCidr,
+                                          final int limit, final PoolCallback callback,
+                                          final java.util.Set<String> manual) {
         int check = Math.min(COLO_MAX_CHECK, alive.size());
         if (check <= 0) return new ArrayList<IpLatency>();
         final List<IpLatency> head = new ArrayList<IpLatency>(alive.subList(0, check));
@@ -944,7 +994,7 @@ public class CfIpPool {
                         String colo = probeColo(it.ip);
                         if (colo != null) COLO_CACHE.put(it.ip, colo);   /* 顺手缓存，界面展示复用 */
                         String area = (colo == null) ? null : COLO_AREA.get(colo);
-                        if (area == null || !isTargetArea(area)) return;
+                        if (area == null || !inTargets(area, manual)) return;
                         if (!multiPerCidr && !seenCidr.add(cidr24(it.ip))) return;
                         List<IpLatency> l = byArea.get(area);
                         if (l == null) {
@@ -985,7 +1035,9 @@ public class CfIpPool {
         if (all.size() > limit) all = new ArrayList<IpLatency>(all.subList(0, limit));
 
         StringBuilder sb = new StringBuilder();
-        for (String a : TARGET_AREAS) {
+        String[] areasToShow = (manual != null && !manual.isEmpty())
+                ? manual.toArray(new String[0]) : TARGET_AREAS;
+        for (String a : areasToShow) {
             List<IpLatency> l = byArea.get(a);
             int n = 0;
             if (l != null) { synchronized (l) { n = l.size(); } }

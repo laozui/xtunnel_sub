@@ -158,6 +158,10 @@ public class MainActivity extends AppCompatActivity {
     private Spinner spinnerCarrierWifi;
     private Spinner spinnerCarrierSim1;
     private Spinner spinnerCarrierSim2;
+    // 每槽手动入口地域（老豆 2026-12-01）：手动优先、自动兜底
+    private Spinner spinnerRegionWifi;
+    private Spinner spinnerRegionSim1;
+    private Spinner spinnerRegionSim2;
     private Button buttonResetSlotLock;
 
     @Override
@@ -271,6 +275,9 @@ public class MainActivity extends AppCompatActivity {
         spinnerCarrierWifi = findViewById(R.id.spinner_carrier_wifi);
         spinnerCarrierSim1 = findViewById(R.id.spinner_carrier_sim1);
         spinnerCarrierSim2 = findViewById(R.id.spinner_carrier_sim2);
+        spinnerRegionWifi = findViewById(R.id.spinner_region_wifi);
+        spinnerRegionSim1 = findViewById(R.id.spinner_region_sim1);
+        spinnerRegionSim2 = findViewById(R.id.spinner_region_sim2);
         buttonResetSlotLock = findViewById(R.id.button_reset_slot_lock);
 
         setupBottomNav();
@@ -861,6 +868,57 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** 地域码 ↔ Spinner 位置：0=auto 1=jp 2=hk 3=sg 4=us 5=kr 6=tw */
+    private static final String[] REGION_VALS = {
+            CarrierDetect.REGION_AUTO, CarrierDetect.REGION_JP, CarrierDetect.REGION_HK,
+            CarrierDetect.REGION_SG, CarrierDetect.REGION_US, CarrierDetect.REGION_KR,
+            CarrierDetect.REGION_TW
+    };
+    private static int regionPos(String r) {
+        for (int i = 0; i < REGION_VALS.length; i++) if (REGION_VALS[i].equals(r)) return i;
+        return 0;
+    }
+    private static String regionVal(int pos) {
+        return (pos >= 0 && pos < REGION_VALS.length) ? REGION_VALS[pos] : CarrierDetect.REGION_AUTO;
+    }
+
+    /** 三个槽的手动入口地域 Spinner（老豆 2026-12-01：手动优先、自动兜底） */
+    private void setupSlotRegionSpinners() {
+        try {
+            String[] labels = getResources().getStringArray(R.array.slot_region_entries);
+            final android.widget.Spinner[] spinners = {spinnerRegionWifi, spinnerRegionSim1, spinnerRegionSim2};
+            final String[] slots = {CfIpPool.SLOT_WIFI, CfIpPool.SLOT_SIM1, CfIpPool.SLOT_SIM2};
+            for (int i = 0; i < spinners.length; i++) {
+                ArrayAdapter<String> ad = new ArrayAdapter<String>(this,
+                        android.R.layout.simple_spinner_item, labels);
+                ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                spinners[i].setAdapter(ad);
+                spinners[i].setSelection(regionPos(prefs.getSlotRegion(slots[i])));
+            }
+            AdapterView.OnItemSelectedListener listener = new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                    int idx = -1;
+                    if (parent == spinnerRegionWifi) idx = 0;
+                    else if (parent == spinnerRegionSim1) idx = 1;
+                    else if (parent == spinnerRegionSim2) idx = 2;
+                    if (idx < 0) return;
+                    String region = regionVal(pos);
+                    if (region.equals(prefs.getSlotRegion(slots[idx]))) return; // 初始化回调不写
+                    prefs.setSlotRegion(slots[idx], region);
+                    String msg = CarrierDetect.hasManualRegion(region)
+                            ? ("已设 " + CfIpPool.slotDisplayName(slots[idx]) + " 入口 → "
+                               + CarrierDetect.regionName(region) + "，点「更新 IP 池」生效")
+                            : ("已设 " + CfIpPool.slotDisplayName(slots[idx]) + " 入口 → 自动（按运营商）");
+                    Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+                }
+                @Override public void onNothingSelected(AdapterView<?> parent) { }
+            };
+            for (Spinner s : spinners) s.setOnItemSelectedListener(listener);
+        } catch (Throwable t) {
+            android.util.Log.w("MainActivity", "地域选择初始化失败: " + t.getMessage());
+        }
+    }
+
     /** 三个槽的运营商锁定 Spinner + 恢复出厂按钮（老豆 2026-11-22 定式） */
     private void setupSlotCarrierSpinners() {
         try {
@@ -903,12 +961,16 @@ public class MainActivity extends AppCompatActivity {
             buttonResetSlotLock.setOnClickListener(v ->
                 new AlertDialog.Builder(MainActivity.this)
                     .setTitle("恢复出厂")
-                    .setMessage("清除三个卡槽的运营商锁定和自动积累的 colo 段，回到初始种子段。确定吗？")
+                    .setMessage("清除三个卡槽的运营商锁定、入口地域和自动积累的 colo 段，回到初始种子段。确定吗？")
                     .setPositiveButton("确定", (d, w) -> {
                         for (String slot : slots) prefs.resetSlotLock(slot);
                         for (int i = 0; i < spinners.length; i++) {
                             spinners[i].setSelection(0);
                         }
+                        // 入口地域一并回到自动
+                        spinnerRegionWifi.setSelection(0);
+                        spinnerRegionSim1.setSelection(0);
+                        spinnerRegionSim2.setSelection(0);
                         Toast.makeText(MainActivity.this, R.string.toast_slot_reset, Toast.LENGTH_SHORT).show();
                     })
                     .setNegativeButton("取消", null)
@@ -920,6 +982,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void setupCfPoolUi() {
         setupSlotCarrierSpinners();
+        setupSlotRegionSpinners();
         buttonUpdateCfPool.setOnClickListener(v -> {
             if (CfIpPool.isScanning()) {
                 Toast.makeText(this, "段池正在更新中，请稍候…", Toast.LENGTH_SHORT).show();

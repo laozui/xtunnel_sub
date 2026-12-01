@@ -851,6 +851,31 @@
                                     android:spinnerMode="dropdown" />
                             </LinearLayout>
 
+                            <!-- 手动入口地域（老豆 2026-12-01）：每槽独立，手动优先、自动兜底 -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="6dp"
+                                    android:minWidth="44dp"
+                                    android:text="入口"
+                                    android:textColor="@color/xt_text_secondary"
+                                    android:textSize="12sp" />
+
+                                <Spinner
+                                    android:id="@+id/spinner_region_wifi"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:spinnerMode="dropdown" />
+                            </LinearLayout>
+
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
@@ -875,6 +900,31 @@
                                     android:spinnerMode="dropdown" />
                             </LinearLayout>
 
+                            <!-- 手动入口地域（老豆 2026-12-01）：每槽独立，手动优先、自动兜底 -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="6dp"
+                                    android:minWidth="44dp"
+                                    android:text="入口"
+                                    android:textColor="@color/xt_text_secondary"
+                                    android:textSize="12sp" />
+
+                                <Spinner
+                                    android:id="@+id/spinner_region_sim1"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:spinnerMode="dropdown" />
+                            </LinearLayout>
+
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
@@ -893,6 +943,31 @@
 
                                 <Spinner
                                     android:id="@+id/spinner_carrier_sim2"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:spinnerMode="dropdown" />
+                            </LinearLayout>
+
+                            <!-- 手动入口地域（老豆 2026-12-01）：每槽独立，手动优先、自动兜底 -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="6dp"
+                                    android:minWidth="44dp"
+                                    android:text="入口"
+                                    android:textColor="@color/xt_text_secondary"
+                                    android:textSize="12sp" />
+
+                                <Spinner
+                                    android:id="@+id/spinner_region_sim2"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"

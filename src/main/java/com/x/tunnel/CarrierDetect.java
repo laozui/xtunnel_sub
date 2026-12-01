@@ -202,6 +202,63 @@ public class CarrierDetect {
         return "";
     }
 
+    /* ============ 手动地域入口（老豆 2026-12-01 定式：手动优先、自动兜底） ============
+       地域码 → CF POP 白名单。PAT 本来就靠 /cdn-cgi/trace 实测每个 IP 的真实落地 colo，
+       这里只是把"用户想要哪个区域"翻译成对应的 POP 集合，探测/测速逻辑一律不动。 */
+    public static final String REGION_AUTO = "auto";
+    public static final String REGION_JP = "jp";
+    public static final String REGION_HK = "hk";
+    public static final String REGION_SG = "sg";
+    public static final String REGION_US = "us";
+    public static final String REGION_KR = "kr";
+    public static final String REGION_TW = "tw";
+
+    /** 地域码 → 中文区域名（对应 CfIpPool.COLO_AREA 里的 area 值） */
+    public static String regionName(String code) {
+        if (REGION_JP.equals(code)) return "日本";
+        if (REGION_HK.equals(code)) return "香港";
+        if (REGION_SG.equals(code)) return "新加坡";
+        if (REGION_US.equals(code)) return "美西";
+        if (REGION_KR.equals(code)) return "韩国";
+        if (REGION_TW.equals(code)) return "中国台湾";
+        return "";
+    }
+
+    /** 地域码 → POP 白名单（用于区域兜底广撒 floorUpByRegion） */
+    public static Set<String> regionPops(String code) {
+        Set<String> out = new HashSet<String>();
+        if (REGION_JP.equals(code)) {
+            out.add("NRT"); out.add("KIX"); out.add("FUK"); out.add("OKA");
+        } else if (REGION_HK.equals(code)) {
+            out.add("HKG");
+        } else if (REGION_SG.equals(code)) {
+            out.add("SIN");
+        } else if (REGION_US.equals(code)) {
+            out.add("LAX"); out.add("SJC"); out.add("SEA"); out.add("PDX"); out.add("SFO");
+        } else if (REGION_KR.equals(code)) {
+            out.add("ICN"); out.add("PUS");
+        } else if (REGION_TW.equals(code)) {
+            out.add("TPE");
+        }
+        return out;
+    }
+
+    /**
+     * ★ 解析某槽最终生效的地域码：手动非 auto 直接返回（覆盖运营商推断），
+     *   auto 则返回 "auto" 由调用方沿用原 CarrierDetect.regionsFor(carrier) 逻辑。
+     *   这样"手动优先、自动兜底"，且默认行为与老版本逐字节一致。
+     */
+    public static String effectiveRegion(Preferences prefs, String slot) {
+        if (prefs == null) return REGION_AUTO;
+        String r = prefs.getSlotRegion(slot);
+        return TextUtils.isEmpty(r) ? REGION_AUTO : r;
+    }
+
+    /** 手动地域是否已指定（非 auto） */
+    public static boolean hasManualRegion(String code) {
+        return !TextUtils.isEmpty(code) && !REGION_AUTO.equals(code);
+    }
+
     /** 区域串 → 中文区域名集合（段库里 area 存的是中文） */
     public static Set<String> areaSet(String regionsCsv) {
         Set<String> out = new HashSet<>();

@@ -80,6 +80,10 @@ public class Preferences
         public static final String SLOT_CARRIER_PREFIX = "SlotCarrier_";   // + slot
         public static final String SLOT_COLO_CIDRS_PREFIX = "SlotColoCIDRs_"; // + slot, CSV of /24
         public static final String SLOT_LOCK_ENABLE_PREFIX = "SlotLockEnable_"; // + slot, boolean
+        /* ★ 每槽手动地域偏好（老豆 2026-12-01 定式）：
+           auto=沿用运营商自动推断 / jp/hk/sg/us/kr/tw=手动指定落地入口区域。
+           手动优先、自动兜底：非 auto 时覆盖运营商映射，直接按该区域的 colo 筛入口。 */
+        public static final String SLOT_REGION_PREFIX = "SlotRegion_";   // + slot
 
         private SharedPreferences prefs;
         private String currentProfileId;
@@ -782,6 +786,15 @@ public class Preferences
                 prefs.edit().putString(SLOT_CARRIER_PREFIX + slot, carrier == null ? "auto" : carrier).commit();
         }
 
+        /** 每槽手动落地地域：auto（默认，沿用运营商推断）/ jp / hk / sg / us / kr / tw */
+        public String getSlotRegion(String slot) {
+                return prefs.getString(SLOT_REGION_PREFIX + slot, "auto");
+        }
+
+        public void setSlotRegion(String slot, String region) {
+                prefs.edit().putString(SLOT_REGION_PREFIX + slot, region == null ? "auto" : region).commit();
+        }
+
         /** 是否启用锁定段优选（关闭则走原来的自动检测+区域兜底） */
         public boolean getSlotLockEnable(String slot) {
                 return prefs.getBoolean(SLOT_LOCK_ENABLE_PREFIX + slot, false);
@@ -806,6 +819,7 @@ public class Preferences
                 e.remove(SLOT_CARRIER_PREFIX + slot);
                 e.remove(SLOT_LOCK_ENABLE_PREFIX + slot);
                 e.remove(SLOT_COLO_CIDRS_PREFIX + slot);
+                e.remove(SLOT_REGION_PREFIX + slot);
                 e.commit();
         }
 }

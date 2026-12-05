@@ -170,6 +170,27 @@ public class TProxyService extends VpnService {
                 }
                 lastNetworkHealAt = now;
                 Log.w("pat", "检测到" + reason + "，主动重建隧道（修复半开长连接）");
+
+                /* ★★ 切网秒切（老豆 2026-12-05 · "先秒切再优选+用到就更新"）：
+                   切网后旧逻辑重建仍读全局 PrefIp（还是旧线路的日本 IP），
+                   要等后台优选 ~20 秒才换成新线路 IP —— 这 20 秒就是节目卡住的空档。
+                   现在：重建前先把【目标槽自己缓存的最优 IP】写进全局 PrefIp，
+                   startService() 重建时读到它，直接用新线路 IP 秒切，保住不断线。
+                   后台 CfOptimizer 会并行真优选，完成后热切换成最新并刷新该槽缓存。
+                   目标槽从没优选过（无缓存）时保持原逻辑，不阻塞重建。 */
+                try {
+                    String targetSlot = CfIpPool.detectSlot(TProxyService.this);
+                    String cached = p.getSlotTopIps(targetSlot);
+                    if (cached != null && !cached.isEmpty()) {
+                        p.setPrefIp(cached);
+                        Log.w("pat", "切网秒切：目标槽=" + targetSlot + "，用该槽缓存 IP 重建 " + cached);
+                    } else {
+                        Log.i("pat", "切网：目标槽=" + targetSlot + " 无缓存，先用现有 IP 重建，等后台优选");
+                    }
+                } catch (Throwable t) {
+                    Log.w("pat", "读目标槽缓存失败，走原重建: " + t.getMessage());
+                }
+
                 try {
                     startService(new Intent(TProxyService.this, TProxyService.class)
                             .setAction(ACTION_HEAL));

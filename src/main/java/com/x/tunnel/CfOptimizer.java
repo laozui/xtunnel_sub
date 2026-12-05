@@ -507,6 +507,14 @@ public class CfOptimizer {
         prefs.setCfOptLastTime(nowStr);
         prefs.setCfOptSummary(summary);
 
+        /* ★★ 每槽缓存（老豆 2026-12-05 · 切网秒切的根）：
+           本轮优选是绑定【当前底层网络】探测出来的，结果天然属于当前槽。
+           存一份到该槽缓存，下次切到这个槽时就能直接用它秒切，不用再等 20 秒。
+           ★ 只存纯 IP 串（newTopIps），展示串单独存，绝不混用。 */
+        String resultSlot = CfIpPool.detectSlot(context);
+        prefs.setSlotTopResult(resultSlot, newTopIps, newTopDisplay, nowStr);
+        Log.i(TAG, "★已缓存 [" + resultSlot + "] 槽最优 IP（" + targetN + " 个），供切网秒切使用");
+
         // 应用到节点
         boolean applyAll = prefs.getCfOptApplyAll();
         if (applyAll) {

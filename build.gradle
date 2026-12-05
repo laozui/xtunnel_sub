@@ -10,8 +10,8 @@ android {
         applicationId "com.x.tunnel"
         minSdk 21
         targetSdk 34
-        versionCode 47
-        versionName "2.10.26-pat-region-entry"
+        versionCode 48
+        versionName "2.10.27-pat-slot-fasthandoff"
 
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'

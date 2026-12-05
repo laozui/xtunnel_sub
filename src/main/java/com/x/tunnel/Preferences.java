@@ -84,6 +84,13 @@ public class Preferences
            auto=沿用运营商自动推断 / jp/hk/sg/us/kr/tw=手动指定落地入口区域。
            手动优先、自动兜底：非 auto 时覆盖运营商映射，直接按该区域的 colo 筛入口。 */
         public static final String SLOT_REGION_PREFIX = "SlotRegion_";   // + slot
+        /* ★ 每槽最优 IP 缓存（老豆 2026-12-05 定式 · 切网秒切）：
+           每个槽记住自己在自己网络下优选出的 Top IP 串 + 展示串 + 时间戳。
+           切网时先读目标槽的缓存做秒级热切换（不断线），后台再真优选刷新。
+           ★ 缓存只是「连接用的 IP 串」，绝不能把带 (NRT) 的展示串写进来。 */
+        public static final String SLOT_TOP_IPS_PREFIX = "SlotTopIps_";    // + slot, CSV of best IPs
+        public static final String SLOT_TOP_DISPLAY_PREFIX = "SlotTopDisplay_"; // + slot, 展示专用
+        public static final String SLOT_TOP_TIME_PREFIX = "SlotTopTime_";  // + slot, 优选完成时间
 
         private SharedPreferences prefs;
         private String currentProfileId;
@@ -795,6 +802,30 @@ public class Preferences
                 prefs.edit().putString(SLOT_REGION_PREFIX + slot, region == null ? "auto" : region).commit();
         }
 
+        // ============ 每槽最优 IP 缓存（切网秒切用，老豆 2026-12-05） ============
+        /** 该槽上次优选出的 Top IP 串（纯 IP/逗号，直接可喂内核；空=该槽从没优选过） */
+        public String getSlotTopIps(String slot) {
+                return prefs.getString(SLOT_TOP_IPS_PREFIX + slot, "");
+        }
+
+        /** 展示专用（带区域标签），只给界面读，绝不能喂给内核 */
+        public String getSlotTopDisplay(String slot) {
+                return prefs.getString(SLOT_TOP_DISPLAY_PREFIX + slot, "");
+        }
+
+        public String getSlotTopTime(String slot) {
+                return prefs.getString(SLOT_TOP_TIME_PREFIX + slot, "");
+        }
+
+        /** 保存某槽这一轮的优选成果，供下次切到该槽时秒切 */
+        public void setSlotTopResult(String slot, String ips, String display, String timeStr) {
+                SharedPreferences.Editor e = prefs.edit();
+                e.putString(SLOT_TOP_IPS_PREFIX + slot, ips == null ? "" : ips);
+                e.putString(SLOT_TOP_DISPLAY_PREFIX + slot, display == null ? "" : display);
+                e.putString(SLOT_TOP_TIME_PREFIX + slot, timeStr == null ? "" : timeStr);
+                e.commit();
+        }
+
         /** 是否启用锁定段优选（关闭则走原来的自动检测+区域兜底） */
         public boolean getSlotLockEnable(String slot) {
                 return prefs.getBoolean(SLOT_LOCK_ENABLE_PREFIX + slot, false);
@@ -820,6 +851,9 @@ public class Preferences
                 e.remove(SLOT_LOCK_ENABLE_PREFIX + slot);
                 e.remove(SLOT_COLO_CIDRS_PREFIX + slot);
                 e.remove(SLOT_REGION_PREFIX + slot);
+                e.remove(SLOT_TOP_IPS_PREFIX + slot);
+                e.remove(SLOT_TOP_DISPLAY_PREFIX + slot);
+                e.remove(SLOT_TOP_TIME_PREFIX + slot);
                 e.commit();
         }
 }

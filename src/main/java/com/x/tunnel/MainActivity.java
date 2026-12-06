@@ -1214,16 +1214,46 @@ public class MainActivity extends AppCompatActivity {
             textCfOptLastTime.setText(getString(R.string.cf_opt_last_time, lastTime));
         }
 
-        // 展示优先用带落地 POP 标签的串（172.64.53.1(NRT)）；没有则回退纯 IP
-        String topDisplay = prefs.getCfOptTopDisplay();
-        String topIps = prefs.getCfOptTopIps();
-        if (topDisplay != null && !topDisplay.isEmpty()) {
-            textCfOptTopIps.setText(topDisplay.replace(",", "\n"));
-        } else if (topIps != null && !topIps.isEmpty()) {
-            textCfOptTopIps.setText(topIps.replace(",", "\n"));
+        /* ★★ 按当前线路显示（老豆 2026-12-06 · 修 v2.10.27 显示层漏洞）：
+           三张槽缓存表（wifi/sim1/sim2）一直在存，但这里以前只读全局最后一轮串，
+           导致切回 WiFi 后连接层已秒切日本 IP、界面却还显示上一轮的香港 —— 看着像没切。
+           现在：优先读【当前线路自己缓存的】优选串 + 时间，并标出线路，一眼看清属于哪条线。 */
+        String curSlot = CfIpPool.detectSlot(this);
+        String slotDisplay = prefs.getSlotTopDisplay(curSlot);
+        String slotTime = prefs.getSlotTopTime(curSlot);
+        String slotCarrier = prefs.getSlotCarrier(curSlot);
+        String lineName = CfIpPool.slotDisplayName(curSlot);
+        String carrierLabel = (slotCarrier != null && !slotCarrier.isEmpty()
+                && !"auto".equals(slotCarrier)) ? " · " + slotCarrier.toUpperCase() : "";
+        String topDisplay;
+        String topIps;
+        boolean fromSlot = slotDisplay != null && !slotDisplay.isEmpty();
+        if (fromSlot) {
+            topDisplay = slotDisplay;
+            topIps = prefs.getSlotTopIps(curSlot);
         } else {
-            textCfOptTopIps.setText(R.string.cf_opt_top_ips_none);
+            /* 该槽还没单独优选过：回退全局串，但明确标注，避免误以为是本线路结果 */
+            topDisplay = prefs.getCfOptTopDisplay();
+            topIps = prefs.getCfOptTopIps();
         }
+        StringBuilder ipBlock = new StringBuilder();
+        if (fromSlot) {
+            String when = (slotTime != null && slotTime.length() >= 16)
+                    ? slotTime.substring(5, 16) : (slotTime == null ? "" : slotTime);
+            ipBlock.append("◉ 当前线路：").append(lineName).append(carrierLabel)
+                    .append("  ·  优选 ").append(when).append("\n");
+            ipBlock.append(topDisplay != null && !topDisplay.isEmpty()
+                    ? topDisplay.replace(",", "\n")
+                    : (topIps != null ? topIps.replace(",", "\n") : ""));
+        } else if (topDisplay != null && !topDisplay.isEmpty()) {
+            ipBlock.append("○ 本线路暂未单独优选，显示上次结果：").append(lineName).append("\n")
+                    .append(topDisplay.replace(",", "\n"));
+        } else if (topIps != null && !topIps.isEmpty()) {
+            ipBlock.append(topIps.replace(",", "\n"));
+        } else {
+            ipBlock.append(getString(R.string.cf_opt_top_ips_none));
+        }
+        textCfOptTopIps.setText(ipBlock.toString());
 
         // 运营商 + 区域提示（决定段池去哪个区域取 IP），和性能摘要并排显示
         String carrier = prefs.getWanCarrier();

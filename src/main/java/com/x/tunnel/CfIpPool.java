@@ -441,9 +441,26 @@ public class CfIpPool {
 
                     // 锁定成功(ok=true)则跳过常规流程；未锁定或锁定无结果都走这里降级广撒
                     if (!ok) {
-                    // 1. 候选只用子网库随机采样，不掺旧池：区域策略已收敛到 日/港/新，
-                    //    旧池里可能混着已排除的区域，带进来只会污染池子。
+                    // 1. ★ 第三方种子先行（老豆 2026-12-20）：cc.meetmeag.com/3rdoptip.txt
+                    //    后台拉取的 DMIT 等优选 IP 已实测可连，先并进候选一起探活，
+                    //    排最前；拉不到用本地缓存，都没有则为空，不影响下面子网采样。
+                    //    （锁定段快速路径在上方已 return 时不走这里——那是运营商段穷举，
+                    //    语义不同，不掺第三方名单。）
                     List<String> candidates = new ArrayList<>();
+                    {
+                        List<String> third = ThirdPartySeed.refresh(appCtx);
+                        if (third.isEmpty()) {
+                            third = ThirdPartySeed.load(appCtx);
+                        }
+                        int addedThird = 0;
+                        for (String ip : third) {
+                            if (!candidates.contains(ip)) { candidates.add(ip); addedThird++; }
+                        }
+                        if (addedThird > 0) {
+                            Log.i(TAG, "合并第三方种子池: " + addedThird + " 个（" + ThirdPartySeed.URL + "）");
+                        }
+                    }
+                    // 1.5 子网库随机采样补足候选（不掺旧池：旧池可能混着已排除区域）。
                     List<String> sampled = sampleSubnetIps(appCtx, SCAN_MAX_SUBNETS);
                     for (String ip : sampled) {
                         if (!candidates.contains(ip)) candidates.add(ip);
